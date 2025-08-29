@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Oceanar.io Bot</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; background: #f9f9f9; }
+    input, button { padding: 6px; margin: 4px 0; width: 100%; max-width: 400px; }
+    pre { background: #eee; padding: 10px; height: 250px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <h2>Oceanar.io Bot</h2>
+  <label>WebSocket URL:
+    <input id="wsUrl" placeholder="wss://example-server/ws">
+  </label>
+  <label>Bot sayı:
+    <input id="botCount" type="number" value="5" min="1" max="200">
+  </label>
+  <button id="startBtn">Başlat</button>
+  <button id="stopBtn" disabled>Dayandır</button>
+  <pre id="log"></pre>
+
+<script>
+(() => {
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn  = document.getElementById('stopBtn');
+  const logEl    = document.getElementById('log');
+  let bots = [];
+
+  function log(...args) {
+    logEl.textContent += args.join(' ') + '\n';
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // ------------------- Mesaj şablonları -------------------
+  function makeMoveMessage(x, y) {
+    return JSON.stringify({ t: 'move', x: Math.round(x), y: Math.round(y) });
+  }
+
+  function makeJoinMessage(name) {
+    return JSON.stringify({ t: 'join', name });
+  }
+  // --------------------------------------------------------
+
+  function randInt(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+
+  function startBots(wsUrl, count) {
+    stopBots();
+    for(let i = 0; i < count; i++) {
+      const id = 'bot' + (i + 1);
+      try {
+        const ws = new WebSocket(wsUrl);
+        ws.binaryType = 'arraybuffer';
+        ws.onopen = () => {
+          log(id + ' qoşuldu');
+          ws.send(makeJoinMessage('Bot_' + id));
+
+          const t = setInterval(() => {
+            const x = randInt(0, 2000);
+            const y = randInt(0, 2000);
+            const msg = makeMoveMessage(x, y);
+            if(ws.readyState === WebSocket.OPEN) ws.send(msg);
+            if(Math.random() < 0.05) log(id + ' -> ' + msg);
+          }, 500 + Math.random() * 500);
+
+          bots.push({ id, ws, timer: t });
+        };
+
+        ws.onmessage = (ev) => {
+          log(id + ' received: ' + (typeof ev.data === 'string' ? ev.data.slice(0,120) : '[binary]'));
+        };
+
+        ws.onclose = () => log(id + ' disconnected');
+        ws.onerror = (e) => log(id + ' error ' + e);
+      } catch(err) {
+        log('Xəta bot yaratmaqda', id, err);
+      }
+    }
+    stopBtn.disabled = false;
+  }
+
+  function stopBots() {
+    bots.forEach(b => {
+      if(b.timer) clearInterval(b.timer);
+      try { b.ws.close(); } catch(e) {}
+    });
+    bots = [];
+    log('Bütün botlar dayandırıldı');
+    stopBtn.disabled = true;
+  }
+
+  startBtn.onclick = () => {
+    const url = document.getElementById('wsUrl').value.trim();
+    const count = parseInt(document.getElementById('botCount').value, 10) || 1;
+    if(!url){ alert('WebSocket URL daxil edin'); return; }
+    log('Başladılır', count, 'bot ->', url);
+    startBots(url, count);
+  };
+
+  stopBtn.onclick = stopBots;
+
+})();
+</script>
+</body>
+</html>
